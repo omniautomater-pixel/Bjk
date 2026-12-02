@@ -11,6 +11,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # If the repo only holds the source .zip, unpack it first
+      - name: Unzip source zip
+        run: |
+          for z in $(find . -maxdepth 2 -name '*.zip' -not -path "./.git/*"); do echo "unzipping $z"; unzip -q -o "$z" -d "$(dirname "$z")/unzipped"; done
+
       # Finds the mod folder automatically (works even if files are inside a sub-folder)
       - name: Find project folder
         run: |
