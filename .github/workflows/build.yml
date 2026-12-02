@@ -1,0 +1,50 @@
+name: Build LMC Recorder
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Finds the mod folder automatically (works even if files are inside a sub-folder)
+      - name: Find project folder
+        run: |
+          B=$(find . -name build.gradle -not -path "./.git/*" | head -1)
+          if [ -z "$B" ]; then echo "build.gradle NOT FOUND - upload the extracted mod files to the repo"; ls -R | head -50; exit 1; fi
+          D=$(dirname "$B")
+          echo "Project dir: $D"
+          echo "PROJ=$D" >> $GITHUB_ENV
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: current
+
+      - name: Pick newest Fabric Loader + Fabric API for 1.21.11
+        working-directory: ${{ env.PROJ }}
+        run: |
+          L=$(curl -fsSL https://maven.fabricmc.net/net/fabricmc/fabric-loader/maven-metadata.xml | grep -oP '(?<=<release>)[^<]+' || true)
+          echo "Loader from maven: '$L'"
+          if [ -n "$L" ]; then sed -i "s/^loader_version=.*/loader_version=$L/" gradle.properties; fi
+          A=$(curl -fsSL https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/maven-metadata.xml | grep -oP '(?<=<version>)[^<]+\+1\.21\.11(?=</version>)' | tail -1 || true)
+          echo "Fabric API from maven: '$A'"
+          if [ -n "$A" ]; then sed -i "s/^fabric_api_version=.*/fabric_api_version=$A/" gradle.properties; fi
+          cat gradle.properties
+
+      - name: Build
+        working-directory: ${{ env.PROJ }}
+        run: gradle build --no-daemon --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: guirec-mod
+          path: ${{ env.PROJ }}/build/libs/*.jar
